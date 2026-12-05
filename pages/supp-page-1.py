@@ -438,8 +438,50 @@ if uploaded_files and grader.strip() and (usr_pin == gizelle_pin or usr_pin == b
     with tab_2:
         questions, memo = load_solution()
 
-        st.markdown("**Question 1**")
-        st.markdown(f"""- Shelterbelt interval: {round(memo['question_1']['shelterbelt_interval'], 4)} m.
-        - Full credit: {round(memo['question_1']['full_credit'], 4)}
-        - Partial credit: {round(memo['question_1']['partial_credit'], 4)}
-        """)
+        with st.container(height = 700):
+
+            st.markdown("**Question 1**")
+            st.json({
+                "Shelterbelt interval" : f"{round(memo['question_1']['shelterbelt_interval'], 4)} m",
+                "Full credit" : f"± {round(memo['question_1']['full_credit'], 4)}",
+                "Partial credit" :f"± {round(memo['question_1']['partial_credit'], 4)}"
+            })
+
+            st.markdown("**Question 2**")
+            st.json({
+                "Cross ectional area" : f"{round(memo['question_2']['cross sectional area'], 4)} cm²",
+                "Full credit" : f"± {round(memo['question_2']['full credit'], 4)}",
+                "Partial credit" :f"± {round(memo['question_2']['partial credit'], 4)}"
+            })
+
+            st.markdown("**Question 3**")
+            for name in memo["question_3"]:
+                if name == "ans":
+                    continue
+                else:
+                    st.json({
+                        name : f"{round(memo['question_3'][name]['discharge'], 4)} m³/s",
+                        "Full credit" : f"± {round(memo['question_3'][name]['full credit'], 4)}",
+                        "Partial credit" : f"± {round(memo['question_3'][name]['partial credit'], 4)}"
+                    })
+
+            st.table({
+                "Answer" : memo["question_3"]["ans"]
+            })
+
+            st.markdown("**Question 4**")
+            for name in memo["question_4"]:
+                if name == "ans":
+                    continue
+                else:
+                    st.json({
+                        name : f"{memo['question_4'][name]['downslope force']} N",
+                        "Full credit" : f"± {round(memo['question_4'][name]['full credit'], 4)}",
+                        "Partial credit" : f"± {round(memo['question_4'][name]['partial credit'], 4)}"
+                    })
+
+            st.table({
+                "Answer" : memo["question_4"]["ans"]
+            })
+
+            st.markdown("**Question 5**")
