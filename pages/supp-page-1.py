@@ -18,9 +18,13 @@ from google.oauth2 import service_account
 from googleapiclient.discovery import build
 import textwrap
 import gspread
+import types
+from datetime import date
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 IMG_DIR = BASE_DIR / "images"
+QUESTION_ROOT = st.secrets["question_pool_folder"]
+PARAMS_ROOT = st.secrets["parameters_root_folder"]
 
 @st.cache_resource(show_spinner="Establishing credentials...", max_entries=3, scope = "session")
 def get_drive_service():
@@ -61,6 +65,71 @@ def find_item_id(service, name, parent_id, is_folder):
     files = results.get("files", [])
     return files[0]["id"] if files else None
 
+@st.cache_resource(show_spinner = "Loading required modules ...", max_entries = 3, scope = "session")
+def load_module(module_name):
+    service = get_drive_service()
+    file_id = find_item_id(service, module_name, QUESTION_ROOT, is_folder = False)
+    file_bytes = service.files().get_media(fileId = file_id).execute(num_retries = 3)
+    file_str = file_bytes.decode("utf-8")
+
+    module = types.ModuleType(module_name)
+    exec(compile(file_str,
+                 filename = f"gdrive:{module_name}", mode = "exec"), module.__dict__)
+    return module
+
+@st.cache_data(show_spinner = "Loading question parameters ...", max_entries = 3, scope = "session")
+def load_parameters(file_name):
+    service = get_drive_service()
+    current_year = str(date.today().year)
+    parent_folder = find_item_id(service, current_year, PARAMS_ROOT, is_folder = True)
+    params_file_id = find_item_id(service, file_name, parent_folder, is_folder = False)
+    
+    file_bytes = service.files().get_media(fileId = params_file_id).execute(num_retries = 3)
+    parameters = yaml.safe_load(file_bytes)
+
+    return parameters
+
+@st.cache_data(show_spinner = "Loading memo ...", max_entries = 3, scope = "session")
+def load_solution():
+    service = get_drive_service()
+    solver = load_module("solver-functions.py")
+    parameters = load_parameters("supp-exam.yaml")
+
+    questions = {}
+
+    for question, values in parameters.items():
+        questions[question] = {
+            "id" : values["id"],
+            "parameters": values["parameters"]
+        }
+
+    for question, values in questions.items():
+        template_folder_id = find_item_id(service,
+                                          values["id"],
+                                          QUESTION_ROOT,
+                                          is_folder = True)
+        if template_folder_id:
+            meta_file_id = find_item_id(service,
+                                        "meta.yaml",
+                                        template_folder_id,
+                                        is_folder = False)
+            if meta_file_id:
+                file_bytes = service.files().get_media(fileId = meta_file_id).execute()
+                temp_yaml = yaml.safe_load(file_bytes)
+                questions[question]["solver"] = temp_yaml["solver"]
+                questions[question]["answer_fields"] = temp_yaml["answer_fields"]
+    del temp_yaml
+    gc.collect()
+
+    answers = {}
+    for question, values in questions.items():
+        solver_name = values["solver"]
+        solver_func = getattr(solver, solver_name)
+        answers[question] = solver_func(values["parameters"])
+    
+
+    return questions, answers
+    
 def grade_submission():
     pass
 
@@ -324,6 +393,23 @@ if uploaded_files and grader.strip() and (usr_pin == gizelle_pin or usr_pin == b
                              ["m", "None"],
                              key = "q5_md_unt")
 
+                st.pills("Motivation",
+                         ["Full Credit", "Partial Credit", "No Credit"],
+                         key = "q5_mot")
+
+                st.divider()
+
+                st.markdown("**Question 6**")
+
+                with st.container(horizontal = True):
+                    
+                    st.text_input("Strahler Number",
+                                      key = "q6_sub_ans")
+
+                    st.pills("Work Shown",
+                                 ["Full Credit", "Partial Credit", "No Credit"],
+                                 key = "q6_sub_wrk")
+
                 st.divider()
 
                 fin_c1, fin_c2, fin_c3 = st.columns(3, vertical_alignment = "center")
@@ -348,3 +434,12 @@ if uploaded_files and grader.strip() and (usr_pin == gizelle_pin or usr_pin == b
                                     st.button("Next Submission",
                                               on_click = next_submission,
                                               key = "next_btn")
+
+    with tab_2:
+        questions, memo = load_solution()
+
+        st.markdown("**Question 1**")
+        st.markdown(f"""- Shelterbelt interval: {round(memo['question_1']['shelterbelt_interval'], 4)} m.
+        - Full credit: {round(memo['question_1']['full_credit'], 4)}
+        - Partial credit: {round(memo['question_1']['partial_credit'], 4)}
+        """)

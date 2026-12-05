@@ -3,7 +3,6 @@ import streamlit as st
 st.set_page_config(page_title="GGY Exam Grader", layout="wide")
 
 with st.sidebar:
-
     grader = st.text_input("Name of grader", key="graderName")
     pin = st.text_input("Enter PIN number",
                         type = "password",
