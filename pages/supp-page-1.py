@@ -442,6 +442,7 @@ def next_submission():
         "q6_sub_wrk" : None
     })
     # ==============================
+    st.rerun()
 
 
 def clear_files():
