@@ -127,6 +127,7 @@ def load_solution():
 
     return questions, answers
 
+@st.cache_resource(scope="session")
 def get_google_sheet(name):
     credentials_dict = dict(st.secrets["gcp_service_account"])
     client = gspread.service_account_from_dict(credentials_dict)
@@ -139,7 +140,7 @@ def load_class_list():
     class_list = get_google_sheet("class_list")
     return class_list
 
-@st.cache_resource(show_spinner = "Loading class list ...", max_entries = 3, scope = "session")
+#@st.cache_resource(show_spinner = "Loading class list ...", max_entries = 3, scope = "session")
 def retrieve_student(emplid):
     required_keys = ("emplid", "surname", "name")
     if any(key not in st.session_state for key in required_keys):
@@ -370,8 +371,6 @@ def grade_submission(img, emplid, surname, name):
     row_idx = st.session_state["usernames"].index(emplid) + 1
     col_idx = st.session_state["target_col"] + 1
     ws.update_cell(row_idx, col_idx, safe_float(final_grd))
-    st.toast(f"Successfully updated mark for {name}: {final_grd}",
-             icon="\u2705")
 
     cv.putText(img, str(final_grd),(425,227), cv.FONT_HERSHEY_SIMPLEX, 1.5, (0,0,255), 1)
     
@@ -409,12 +408,11 @@ def grade_submission(img, emplid, surname, name):
 
     st.session_state["graded_submission"] = buffer.getvalue()
 
+    st.session_state["grade_toast"] = f"Successfully updated mark for {name}: {final_grd}"
+
 def next_submission():
     st.session_state["script_index"] += 1
     del st.session_state["graded_submission"]
-    st.session_state.update({
-        "download_complete" : "False"
-    })
     # ==============================
     st.session_state.update({
         "q1_val" : "",
@@ -439,10 +437,11 @@ def next_submission():
         "q5_md_unt" : None,
         "q5_mot" : None,
         "q6_sub_ans" : "",
-        "q6_sub_wrk" : None
+        "q6_sub_wrk" : None,
+        "download_complete" : False
     })
     # ==============================
-    st.rerun()
+    st.rerun(scope="app")
 
 
 def clear_files():
@@ -453,7 +452,7 @@ def clear_files():
     
 # ------------------------------------------------------------
 @st.fragment
-def render_grading_panel():
+def render_grading_panel(img, emplid, surname, name, total_scripts):    
     with st.container(height = 700):
         st.markdown("**Question 1**")
 
@@ -592,6 +591,35 @@ def render_grading_panel():
                          ["Full Credit", "Partial Credit", "No Credit"],
                          key = "q6_sub_wrk")
 
+        st.divider()
+
+        fin_c1, fin_c2, fin_c3 = st.columns(3, vertical_alignment = "center")
+
+        with fin_c1:
+            st.button("Grade",
+                      on_click = grade_submission,
+                      args=(img.copy(), emplid, surname, name),
+                      key = "grade_btn")
+
+        if "graded_submission" in st.session_state:
+            with fin_c2:
+                downloaded = st.download_button(label = "Download",
+                                                data = st.session_state["graded_submission"],
+                                                file_name = st.session_state["graded_filename"],
+                                                mime = "image/png",
+                                                key = "download_btn")
+                if downloaded:
+                    st.session_state["download_complete"] = True
+
+        if st.session_state["script_index"] < total_scripts - 1 and st.session_state["download_complete"]:
+            with fin_c3:
+                st.button("Next Submission",
+                          on_click = next_submission,
+                          key = "next_btn")
+
+        if "grade_toast" in st.session_state:
+            st.toast(st.session_state.pop("grade_toast"), icon="\u2705")
+
 # ------------------------------------------------------------
 st.set_page_config(layout="wide")
 
@@ -694,9 +722,6 @@ if uploaded_files and grader.strip() and (usr_pin == gizelle_pin or usr_pin == b
     progress = min(current_script / total_scripts, 1.0)
     st.progress(progress)
 
-    # generate memo
-    questions, memo = load_solution()
-
     # extract student details from img filename
     image = uploaded_files[st.session_state["script_index"]]
     filename = image.name
@@ -718,34 +743,10 @@ if uploaded_files and grader.strip() and (usr_pin == gizelle_pin or usr_pin == b
             custom_functions.submission_viewer(img_url, height = 700)
 
         with col2:
-            render_grading_panel()
-
-            st.divider()
-
-            fin_c1, fin_c2, fin_c3 = st.columns(3, vertical_alignment = "center")
-
-            with fin_c1:
-                st.button("Grade",
-                          on_click = grade_submission,
-                          args=(img.copy(), emplid, surname, name),
-                          key = "grade_btn")
-
-                if "graded_submission" in st.session_state:
-                    with fin_c2:
-                        st.download_button(label = "Download",
-                                           data = st.session_state["graded_submission"],
-                                           file_name = st.session_state["graded_filename"],
-                                           mime = "image/png",
-                                           on_click = lambda: st.session_state.update({"download_complete" : True}),
-                                           key = "download_btn")
-
-                if st.session_state["script_index"] < len(uploaded_files) - 1 and st.session_state["download_complete"]:
-                    with fin_c3:
-                        st.button("Next Submission",
-                                  on_click = next_submission,
-                                  key = "next_btn")
+            render_grading_panel(img, emplid, surname, name, total_scripts)
 
     with tab_2:
+        _, memo = load_solution()
         with st.container(height = 700):
 
             st.markdown("**Question 1**")
