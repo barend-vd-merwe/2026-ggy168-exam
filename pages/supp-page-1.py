@@ -165,6 +165,7 @@ def safe_float(val):
         return float("nan")
 
 def grade_submission(img, emplid, surname, name):
+    _, memo = load_solution()
     # question 1
     q1_grd = 0.0
     q1_sub_ans = safe_float(st.session_state["q1_val"])

@@ -127,6 +127,7 @@ def load_solution():
 
     return questions, answers
 
+@st.cache_resource(scope="session")
 def get_google_sheet(name):
     credentials_dict = dict(st.secrets["gcp_service_account"])
     client = gspread.service_account_from_dict(credentials_dict)
@@ -139,7 +140,7 @@ def load_class_list():
     class_list = get_google_sheet("class_list")
     return class_list
 
-@st.cache_resource(show_spinner = "Loading class list ...", max_entries = 3, scope = "session")
+#@st.cache_resource(show_spinner = "Loading class list ...", max_entries = 3, scope = "session")
 def retrieve_student(emplid):
     required_keys = ("emplid", "surname", "name")
     if any(key not in st.session_state for key in required_keys):
@@ -163,7 +164,8 @@ def safe_float(val):
     except:
         return float("nan")
 
-def grade_submission():
+def grade_submission(img, emplid, surname, sname):
+    _, memo = load_solution()
     # get submitted values
     sub_df = st.session_state["sub_df"]
     strips_sub = {
@@ -291,10 +293,89 @@ def grade_submission():
                     strips_sub[name]['grade'] += grd
                     strips_sub['grade'] += grd
 
-    print(strips_sub)
+    ta_grd = 0.0
+    ta_sub = safe_float(st.session_state["sub_ta"])
+    ta_ans = safe_float(memo['question_7']['total area']['answer'])
+    ta_fc = safe_float(memo['question_7']['total area']['full credit'])
+    ta_pc = safe_float(memo['question_7']['total area']['partial credit'])
+    
+    ta_range = [
+        (ta_ans - ta_fc, ta_ans + ta_fc, 1.0),
+        (ta_ans - ta_pc, ta_ans + ta_pc, 0.5)
+    ]
 
+    ta_grd += next((grade for lower, upper, grade in ta_range if lower <= ta_sub <= upper), 0.0)
+
+    if ta_grd > 0.0 and st.session_state["sub_ta_unt"] == "km²":
+        ta_grd += 1.0
+
+    wrk_grd = 0.0
+
+    wrk = {
+        "strip 1" : st.session_state["wrk_strip1"],
+        "strip 2" : st.session_state["wrk_strip2"],
+        "strip 3" : st.session_state["wrk_strip3"],
+        "strip 4" : st.session_state["wrk_strip4"]
+    }
+
+    for strip in wrk:
+        match wrk[strip]:
+            case "Full Credit":
+                wrk_grd += 2.0
+            case "Partial Credit":
+                wrk_grd += 1.0
+            case "No Credit":
+                wrk_grd += 0.0
+
+    final_grd = safe_float(strips_sub["grade"]) + ta_grd + wrk_grd
+
+    ws = get_google_sheet("special_exam")
+    if "usernames" not in st.session_state:
+        st.session_state["usernames"] = ws.col_values(3)
+        headers = ws.row_values(1)
+        st.session_state["target_col"] = headers.index("Special exam (Section B) [Total Pts: 22 Score] |3001124")
+
+    row_idx = st.session_state["usernames"].index(emplid) + 1
+    col_idx = st.session_state["target_col"] + 1
+    ws.update_cell(row_idx, col_idx, safe_float(final_grd))
+
+    cv.putText(img, str(final_grd),(425,227), cv.FONT_HERSHEY_SIMPLEX, 1.5, (0,0,255), 1)
+    
+    cv.putText(img, f"{sname} {surname}",(88,70), cv.FONT_HERSHEY_SIMPLEX, 1.0, (0,0,255), 1)
+    cv.putText(img,emplid,(962,71), cv.FONT_HERSHEY_SIMPLEX, 1.0, (0,0,255), 1)
+
+    cv.putText(img,str(strips_sub['strip 1']['grade']),(1161,283), cv.FONT_HERSHEY_SIMPLEX, 1.0, (0,0,255), 1)
+    cv.putText(img,str(strips_sub['strip 2']['grade']),(1161,314), cv.FONT_HERSHEY_SIMPLEX, 1.0, (0,0,255), 1)
+    cv.putText(img,str(strips_sub['strip 3']['grade']),(1161,346), cv.FONT_HERSHEY_SIMPLEX, 1.0, (0,0,255), 1)
+    cv.putText(img,str(strips_sub['strip 4']['grade']),(1161,377), cv.FONT_HERSHEY_SIMPLEX, 1.0, (0,0,255), 1)
+    cv.putText(img,str(ta_grd),(1161,417), cv.FONT_HERSHEY_SIMPLEX, 1.0, (0,0,255), 1)
+    cv.putText(img,str(wrk_grd),(1161,819), cv.FONT_HERSHEY_SIMPLEX, 1.0, (0,0,255), 1)
+
+    final_img_rgb = cv.cvtColor(img, cv.COLOR_BGR2RGB)
+    final_img_pil = Image.fromarray(final_img_rgb)
+
+    filename = f"graded-{surname}-{sname}-{emplid}.png"
+    st.session_state["graded_filename"] = filename
+    grader_timestamp = datetime.now().isoformat()
+    meta_info = PngInfo()
+    meta_info.add_text("Grader", st.session_state["graderName"].strip())
+    meta_info.add_text("GradedAt", grader_timestamp)
+    meta_info.add_text("final", str(final_grd))
+    meta_info.add_text("table", str(strips_sub['grade']))
+    meta_info.add_text("total", str(ta_grd))
+    meta_info.add_text("work", str(wrk_grd))
+    buffer = io.BytesIO()
+    final_img_pil.save(buffer, format="PNG",
+                       pnginfo=meta_info,
+                       compress_level=1)
+
+    st.session_state["graded_submission"] = buffer.getvalue()
+
+    st.session_state["grade_toast"] = f"Successfully updated mark for {name}: {final_grd}"
+    
 def next_submission():
     st.session_state["script_index"] += 1
+    st.session_state["editor_version"] += 1
     del st.session_state["graded_submission"]
     gc.collect()
     # ==============================
@@ -308,18 +389,20 @@ def next_submission():
         "download_complete" : False
     })
     # ==============================
-    st.rerun()
+    st.rerun(scope="app")
 
 def clear_files():
     st.session_state["uploader_key"] += 1
-    st.session_state["editer_version"] *= 1
+    st.session_state["editor_version"] += 1
     del st.session_state["script_index"]
     if "graded_submission" in st.session_state:
         del st.session_state["graded_submission"]
+    if "download_complete" in st.session_state:
+        del st.session_state["download_complete"]
     
 # ------------------------------------------------------------
 @st.fragment
-def render_grading_panel():
+def render_grading_panel(img, emplid, surname, name, total_scripts):
     raw_table = [
         {"strip": 1, "length": None, "width": None, "area": None},
         {"strip": 2, "length": None, "width": None, "area": None},
@@ -365,41 +448,56 @@ def render_grading_panel():
         st.text_input("Total Area", key = "sub_ta")
 
     with tot_col2:
-        st.selectbox("Units (km²)",
-                     ("Full Credit", "No Credit"),
-                     index = None,
-                     placeholder = "Make a selection...",
-                     key = "sub_ta_unt")
+        st.pills("Units",
+                 ["km²", "Incorrect units"],
+                 key = "sub_ta_unt")
 
     st.markdown("**Work Shown**")
-    wrk_col1, wrk_col2, wrk_col3, wrk_col4 = st.columns(4)
 
-    with wrk_col1:
-        st.selectbox("Strip 1",
-                     ("Full Credit", "Partial Credit", "No Credit"),
-                     index = None,
-                     placeholder = "Make a selection...",
-                     key = "wrk_strip1")
-    with wrk_col2:
-        st.selectbox("Strip 2",
-                     ("Full Credit", "Partial Credit", "No Credit"),
-                     index = None,
-                     placeholder = "Make a selection...",
-                     key = "wrk_strip2")
+    st.pills("Strip 1",
+                 ["Full Credit", "Partial Credit", "No Credit"],
+                 key = "wrk_strip1")
+        
+    st.pills("Strip 2",
+                 ["Full Credit", "Partial Credit", "No Credit"],
+                 key = "wrk_strip2")
 
-    with wrk_col3:
-        st.selectbox("Strip 3",
-                     ("Full Credit", "Partial Credit", "No Credit"),
-                     index = None,
-                     placeholder = "Make a selection...",
-                     key = "wrk_strip3")
+    st.pills("Strip 3",
+                 ["Full Credit", "Partial Credit", "No Credit"],
+                 key = "wrk_strip3")
 
-    with wrk_col4:
-        st.selectbox("Strip 4",
-                     ("Full Credit", "Partial Credit","No Credit"),
-                     index = None,
-                     placeholder = "Make a selection...",
-                     key = "wrk_strip4")
+    st.pills("Strip 4",
+                 ["Full Credit", "Partial Credit","No Credit"],
+                 key = "wrk_strip4")
+
+    st.divider()
+
+    fin_c1, fin_c2, fin_c3 = st.columns(3, vertical_alignment = "center")
+
+    with fin_c1:
+        st.button("Grade",
+                  on_click = grade_submission,
+                  args=(img.copy(), emplid, surname, name),
+                  key = "grade_btn")
+
+    if "graded_submission" in st.session_state:
+        with fin_c2:
+            downloaded = st.download_button(label = "Download",
+                                            data = st.session_state["graded_submission"],
+                                            file_name = st.session_state["graded_filename"],
+                                            mime = "image/png",
+                                            key = "download_btn")
+            if downloaded:
+                st.session_state["download_complete"] = True
+
+    if st.session_state["script_index"] < total_scripts - 1 and st.session_state["download_complete"]:
+        with fin_c3:
+            st.button("Next Submission",
+                      on_click = next_submission,
+                      key = "next_btn")
+
+    if "grade_toast" in st.session_state:
+        st.toast(st.session_state.pop("grade_toast"), icon="\u2705")
 
 # ------------------------------------------------------------
 st.set_page_config(layout="wide")
@@ -530,34 +628,10 @@ if uploaded_files and grader.strip() and (usr_pin == gizelle_pin or usr_pin == b
             custom_functions.submission_viewer(img_url, height = 700)
 
         with col2:
-            render_grading_panel()
-
-            st.divider()
-
-            fin_c1, fin_c2, fin_c3 = st.columns(3, vertical_alignment = "center")
-
-            with fin_c1:
-                st.button("Grade",
-                          on_click = grade_submission,
-                          #args=(img.copy(), emplid, surname, name),
-                          key = "grade_btn")
-
-                if "graded_submission" in st.session_state:
-                    with fin_c2:
-                        st.download_button(label = "Download",
-                                           data = st.session_state["graded_submission"],
-                                           file_name = st.session_state["graded_filename"],
-                                           mime = "image/png",
-                                           on_click = lambda: st.session_state.update({"download_complete" : True}),
-                                           key = "download_btn")
-
-                if st.session_state["script_index"] < len(uploaded_files) - 1 and st.session_state["download_complete"]:
-                    with fin_c3:
-                        st.button("Next Submission",
-                                  on_click = next_submission,
-                                  key = "next_btn")
+            render_grading_panel(img, emplid, surname, name, total_scripts)
 
     with tab_2:
+        _, memo = load_solution()
         with st.container(height = 700):
             for name in memo['question_7']:
                 if name == "total area":
