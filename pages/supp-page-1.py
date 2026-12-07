@@ -164,6 +164,101 @@ def safe_float(val):
     except:
         return float("nan")
 
+def q1_blank():
+    if st.session_state["q1_toggle"]:
+        st.session_state.update({
+            "q1_val" : "0",
+            "q1_unt" : "Incorrect unit"
+        })
+    else:
+        st.session_state.update({
+            "q1_val" : "",
+            "q1_unt" : None
+        })
+
+def q2_blank():
+    if st.session_state["q2_toggle"]:
+        st.session_state.update({
+            "q2_val" : "0",
+            "q2_unt" : "Incorrect unit"
+        })
+    else:
+        st.session_state.update({
+            "q2_val" : "",
+            "q2_unt" : None
+        })
+        
+def q3_blank():
+    if st.session_state["q3_toggle"]:
+        st.session_state.update({
+            "q3_ora_dis" : "0",
+            "q3_vaa_dis" : "0",
+            "q3_ans" : "Blank",
+            "q3_ora_unt" : "Incorrect unit",
+            "q3_vaa_unt" : "Incorrect unit",
+            "q3_mot" : "No Credit"
+            
+        })
+    else:
+        st.session_state.update({
+            "q3_ora_dis" : "",
+            "q3_vaa_dis" : "",
+            "q3_ans" : None,
+            "q3_ora_unt" : None,
+            "q3_vaa_unt" : None,
+            "q3_mot" : None
+        })
+
+def q4_blank():
+    if st.session_state["q4_toggle"]:
+        st.session_state.update({
+            "q4_dra_down" : "0",
+            "q4_cha_down" : "0",
+            "q4_ans" : "Blank",
+            "q4_dra_unt" : "Incorrect unit",
+            "q4_cha_unt" : "Incorrect unit",
+            "q4_mot" : "No Credit"
+        })
+    else:
+        st.session_state.update({
+            "q4_dra_down" : "",
+            "q4_cha_down" : "",
+            "q4_ans" : None,
+            "q4_dra_unt" : None,
+            "q4_cha_unt" : None,
+            "q4_mot" : None
+        })
+
+def q5_blank():
+    if st.session_state["q5_toggle"]:
+        st.session_state.update({
+            "q5_mr_val" : "0",
+            "q5_md_val" : "0",
+            "q5_mr_unt" : "Incorrect unit",
+            "q5_md_unt" : "Incorrect unit",
+            "q5_mot" : "No Credit"
+        })
+    else:
+        st.session_state.update({
+            "q5_mr_val" : "",
+            "q5_md_val" : "",
+            "q5_mr_unt" : None,
+            "q5_md_unt" : None,
+            "q5_mot" : None
+        })
+
+def q6_blank():
+    if st.session_state["q6_toggle"]:
+        st.session_state.update({
+            "q6_sub_ans" : "0",
+            "q6_sub_wrk" : "No Credit"
+        })
+    else:
+        st.session_state.update({
+            "q6_sub_ans" : "",
+            "q6_sub_wrk" : None
+        })
+        
 def grade_submission(img, emplid, surname, name):
     _, memo = load_solution()
     # question 1
@@ -286,7 +381,7 @@ def grade_submission(img, emplid, surname, name):
 
     q4_grd = q4_dra_grd + q4_cha_grd
 
-    if st.session_state["q4_ans"] == "Drakensberg Escarpment":
+    if st.session_state["q4_ans"] == "Chapman's Peak":
         q4_grd += 1.0
 
     match st.session_state["q4_mot"]:
@@ -439,7 +534,13 @@ def next_submission():
         "q5_mot" : None,
         "q6_sub_ans" : "",
         "q6_sub_wrk" : None,
-        "download_complete" : False
+        "download_complete" : False,
+        "q1_toggle" : False,
+        "q2_toggle" : False,
+        "q3_toggle" : False,
+        "q4_toggle" : False,
+        "q5_toggle" : False,
+        "q6_toggle" : False
     })
     # ==============================
     st.rerun(scope="app")
@@ -455,122 +556,152 @@ def clear_files():
 @st.fragment
 def render_grading_panel(img, emplid, surname, name, total_scripts):    
     with st.container(height = 700):
-        st.markdown("**Question 1**")
-
         q1_col1, q1_col2 = st.columns(2)
 
         with q1_col1:
+            st.markdown("**Question 1**")
             st.text_input("Shelterbelt interval",
                           key = "q1_val")
 
         with q1_col2:
+            st.toggle("Blank",
+                      value = False,
+                      on_change = q1_blank,
+                      key = "q1_toggle")
             st.pills("Units",
                      ["m", "Incorrect unit"],
                      key = "q1_unt")
 
         st.divider()
 
-        st.markdown("**Question 2**")
-
         q2_col1, q2_col2 = st.columns(2)
 
         with q2_col1:
+            st.markdown("**Question 2**")
             st.text_input("Cross-sectional area",
                           key = "q2_val")
 
         with q2_col2:
+            st.toggle("Blank",
+                      value = False,
+                      on_change = q2_blank,
+                      key = "q2_toggle")
             st.pills("Units",
                      ["cm²", "Incorrect unit"],
                      key = "q2_unt")
 
         st.divider()
 
-        st.markdown("**Question 3**")
-
         r1_q3_c1, r1_q3_c2 = st.columns(2, vertical_alignment = "center")
         r2_q3_c1, r2_q3_c2 = st.columns(2, vertical_alignment = "center")
         r3_q3_c1, r3_q3_c2 = st.columns(2, vertical_alignment = "center")
+        r4_q3_c1, r4_q3_c2 = st.columns(2, vertical_alignment = "center")
 
         with r1_q3_c1:
+            st.markdown("**Question 3**")
+            
+        with r2_q3_c1:
             st.text_input("Orange River Discharge",
                           key = "q3_ora_dis")
-        with r2_q3_c1:
+        with r3_q3_c1:
             st.text_input("Vaal River Discharge",
                           key = "q3_vaa_dis")
-        with r3_q3_c1:
+        with r4_q3_c1:
             st.pills("Answer",
-                     ["Orange River", "Vaal River"],
+                     ["Orange River", "Vaal River", "Blank"],
                      key = "q3_ans")
 
         with r1_q3_c2:
-            st.pills("Units",
-                     ["m³/s", "Incorrect unit"],
-                     key = "q3_ora_unt")
+            st.toggle("Blank",
+                      value = False,
+                      on_change = q3_blank,
+                      key = "q3_toggle")
         with r2_q3_c2:
             st.pills("Units",
                      ["m³/s", "Incorrect unit"],
-                     key = "q3_vaa_unt")
+                     key = "q3_ora_unt")
         with r3_q3_c2:
+            st.pills("Units",
+                     ["m³/s", "Incorrect unit"],
+                     key = "q3_vaa_unt")
+        with r4_q3_c2:
             st.pills("Motivation",
                      ["Full Credit", "Partial Credit", "No Credit"],
                      key = "q3_mot")
 
         st.divider()
 
-        st.markdown("**Question 4**")
-
         r1_q4_c1, r1_q4_c2 = st.columns(2, vertical_alignment = "center")
         r2_q4_c1, r2_q4_c2 = st.columns(2, vertical_alignment = "center")
         r3_q4_c1, r3_q4_c2 = st.columns(2, vertical_alignment = "center")
+        r4_q4_c1, r4_q4_c2 = st.columns(2, vertical_alignment = "center")
 
         with r1_q4_c1:
+            st.markdown("**Question 4**")
+
+        with r2_q4_c1:
             st.text_input("Downslope Force (Drakensberg Escarpment)",
                           key = "q4_dra_down")
 
-        with r2_q4_c1:
+        with r3_q4_c1:
             st.text_input("Downslope Force (Chapman's Peak)",
                           key = "q4_cha_down")
 
-        with r3_q4_c1:
+        with r4_q4_c1:
             st.pills("Answer",
-                     ["Drakensberg Escarpment","Chapman's Peak"],
-                     key = "q4_ans")
+                     ["Drakensberg Escarpment","Chapman's Peak", "Blank"],
+                     key = "q4_ans",
+                     width = "stretch")
 
         with r1_q4_c2:
+            st.toggle("Blank",
+                      value = False,
+                      on_change = q4_blank,
+                      key = "q4_toggle")
+            
+        with r2_q4_c2:
             st.pills("Units",
                      ["N", "kN", "Incorrect unit"],
                      key = "q4_dra_unt")
 
-        with r2_q4_c2:
+        with r3_q4_c2:
             st.pills("Units",
                      ["N", "kN", "Incorrect unit"],
                      key = "q4_cha_unt")
 
-        with r3_q4_c2:
+        with r4_q4_c2:
             st.pills("Motivation",
                      ["Full Credit", "Partial Credit", "No Credit"],
                      key = "q4_mot")
 
         st.divider()
 
-        st.markdown("**Question 5**")
-
         r1_q5_c1, r1_q5_c2 = st.columns(2, vertical_alignment = "center")
         r2_q5_c1, r2_q5_c2 = st.columns(2, vertical_alignment = "center")
+        r3_q5_c1, r3_q5_c2 = st.columns(2, vertical_alignment = "center")
 
         with r1_q5_c1:
+            st.markdown("**Question 5**")
+            
+        with r2_q5_c1:
             st.text_input("Barchan migration rate",
                           key = "q5_mr_val")
-        with r2_q5_c1:
+        with r3_q5_c1:
             st.text_input("Answer",
                           key = "q5_md_val")
 
         with r1_q5_c2:
+            st.toggle("Blank",
+                      value = False,
+                      on_change = q5_blank,
+                      key = "q5_toggle")
+            
+        with r2_q5_c2:
             st.pills("Units",
                      ["m/year", "Incorrect unit"],
                      key = "q5_mr_unt")
 
-        with r2_q5_c2:
+        with r3_q5_c2:
             st.pills("Units",
                      ["m", "Incorrect unit"],
                      key = "q5_md_unt")
@@ -581,7 +712,13 @@ def render_grading_panel(img, emplid, surname, name, total_scripts):
 
         st.divider()
 
-        st.markdown("**Question 6**")
+        with st.container(horizontal = True):
+            st.markdown("**Question 6**")
+
+            st.toggle("Blank",
+                          value = False,
+                          on_change = q6_blank,
+                          key = "q6_toggle")
 
         with st.container(horizontal = True):
 
